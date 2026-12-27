@@ -5,7 +5,10 @@ import { galleryConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
-import { getAlbumCover, scanAlbumPhotos } from "@/utils/gallery-utils";
+import {
+	getAlbumCover,
+	scanAlbumPhotoMetas,
+} from "@/utils/gallery-utils";
 
 // 检查页面是否启用
 if (!siteConfig.pages.gallery) {
@@ -15,18 +18,25 @@ if (!siteConfig.pages.gallery) {
 const title = i18n(I18nKey.gallery);
 const description = i18n(I18nKey.galleryDescription);
 
-// 构建相册数据（扫描照片、获取封面）
+// 构建相册数据（扫描照片、获取封面，卡片使用缩略图加速首屏）
 const albums = galleryConfig.albums.map((album) => {
-	const photos = scanAlbumPhotos(album.id);
+	const photoMetas = scanAlbumPhotoMetas(album.id);
+	const photos = photoMetas.map((p) => p.src);
 	const cover = getAlbumCover(album, photos);
-	return { ...album, cover, photoCount: photos.length };
+	const coverMeta = photoMetas.find((p) => p.src === cover);
+	return {
+		...album,
+		cover,
+		coverThumb: coverMeta?.thumb || cover,
+		photoCount: photoMetas.length,
+	};
 });
 
 // 收集所有标签用于筛选
 const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
 ---
 
-<MainGridLayout title={title} description={description}>
+<MainGridLayout title={title} description={description} hasCustomH1={true}>
   <div
     class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32"
   >
@@ -39,9 +49,9 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
           >
             <Icon is:inline name="material-symbols:photo-library" class="text-[1.5rem]" />
           </div>
-          <div class="text-3xl font-bold text-neutral-900 dark:text-neutral-100">
+          <h1 class="text-3xl font-bold text-neutral-900 dark:text-neutral-100">
             {title}
-          </div>
+          </h1>
         </div>
         {description && (
           <p class="text-base text-neutral-600 dark:text-neutral-400 leading-relaxed mb-4">
@@ -95,6 +105,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
                 id={album.id}
                 name={album.name}
                 cover={album.cover}
+                coverThumb={album.coverThumb}
                 description={album.description}
                 date={album.date}
                 location={album.location}

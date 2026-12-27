@@ -6,27 +6,26 @@ import { url } from "@/utils/url-utils";
 
 const config = musicPlayerConfig;
 
-const localPlaylist =
-	config.mode === "local" && config.local?.playlist
-		? config.local.playlist.map((song) => {
-				const isFullUrl = (path: string) => /^https?:\/\//.test(path);
-				return {
-					name: song.name,
-					artist: song.artist,
-					url: isFullUrl(song.url) ? song.url : url(song.url),
-					pic: song.cover
-						? isFullUrl(song.cover)
-							? song.cover
-							: url(song.cover)
-						: undefined,
-					lrc: song.lrc
-						? isFullUrl(song.lrc)
-							? song.lrc
-							: url(song.lrc)
-						: undefined,
-				};
-			})
-		: [];
+const localPlaylist = config.local?.playlist
+	? config.local.playlist.map((song) => {
+			const isFullUrl = (path: string) => /^https?:\/\//.test(path);
+			return {
+				name: song.name,
+				artist: song.artist,
+				url: isFullUrl(song.url) ? song.url : url(song.url),
+				pic: song.cover
+					? isFullUrl(song.cover)
+						? song.cover
+						: url(song.cover)
+					: undefined,
+				lrc: song.lrc
+					? isFullUrl(song.lrc)
+						? song.lrc
+						: url(song.lrc)
+					: undefined,
+			};
+		})
+	: [];
 
 const managerConfigStr = JSON.stringify({
 	mode: config.mode,
@@ -102,6 +101,8 @@ const managerConfigStr = JSON.stringify({
 
     // ── State ────────────────────────────────────────────────
     var loadVersion = 0; // incremented on each loadTrack to discard stale play() results
+    var consecutiveAudioErrors = 0;
+    var usingLocalFallback = false;
     var state = {
         playlist: [],
         currentIndex: 0,
@@ -145,21 +146,27 @@ const managerConfigStr = JSON.stringify({
                     .replace(':r', Math.random());
                 if (m.auth) fetchUrl += '&auth=' + m.auth;
 
-                var res = await fetch(fetchUrl);
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                var data = await res.json();
+                var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                var timeoutId = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
+                try {
+                    var res = await fetch(fetchUrl, controller ? { signal: controller.signal } : undefined);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    var data = await res.json();
 
-                if (Array.isArray(data) && data.length > 0) {
-                    state.playlist = data.map(function (item) {
-                        return {
-                            name: item.title || item.name || 'Unknown',
-                            artist: item.author || item.artist || 'Unknown',
-                            url: item.url,
-                            pic: item.pic || item.cover || '',
-                            lrc: item.lrc
-                        };
-                    });
-                    return;
+                    if (Array.isArray(data) && data.length > 0) {
+                        state.playlist = data.map(function (item) {
+                            return {
+                                name: item.title || item.name || 'Unknown',
+                                artist: item.author || item.artist || 'Unknown',
+                                url: item.url,
+                                pic: item.pic || item.cover || '',
+                                lrc: item.lrc
+                            };
+                        });
+                        return;
+                    }
+                } finally {
+                    if (timeoutId) clearTimeout(timeoutId);
                 }
             } catch (e) {
                 console.warn('Meting API failed for ' + baseApi, e);
@@ -340,11 +347,41 @@ const managerConfigStr = JSON.stringify({
         }
     });
 
+    audio.addEventListener('canplay', function () {
+        consecutiveAudioErrors = 0;
+        state.error = null;
+    });
+
     audio.addEventListener('ended', function () {
         playNext(true);
     });
 
     audio.addEventListener('error', function () {
+        // 如果 Meting 外链音频 404/失效，自动尝试下一首，连续失败后平滑降级至本地歌单
+        if (!audio.src || audio.src === window.location.href) return;
+        consecutiveAudioErrors++;
+        var maxRetries = Math.min(3, state.playlist.length);
+        if (!usingLocalFallback && config.mode === 'meting' && state.playlist.length > 1 && consecutiveAudioErrors < maxRetries) {
+            console.warn('Track playback failed, trying next track (' + consecutiveAudioErrors + '/' + maxRetries + ')');
+            var nextIdx = (state.currentIndex + 1) % state.playlist.length;
+            loadTrack(nextIdx, state.isPlaying);
+            return;
+        }
+        if (!usingLocalFallback && config.localPlaylist && config.localPlaylist.length > 0) {
+            console.warn('Meting audio unavailable, falling back to local playlist.');
+            usingLocalFallback = true;
+            consecutiveAudioErrors = 0;
+            state.playlist = config.localPlaylist;
+            state.error = null;
+            emit('fm:init', {
+                playlist: state.playlist,
+                playMode: state.playMode,
+                volume: state.volume,
+                isMuted: state.isMuted
+            });
+            loadTrack(0, state.isPlaying);
+            return;
+        }
         state.error = 'Audio playback error';
         emit('fm:error', { message: state.error });
     });
@@ -356,7 +393,16 @@ const managerConfigStr = JSON.stringify({
 
         try {
             if (config.mode === 'meting' && config.meting) {
-                await fetchMetingData();
+                try {
+                    await fetchMetingData();
+                } catch (metingErr) {
+                    console.warn('All Meting APIs failed, falling back to local playlist:', metingErr);
+                    if (config.localPlaylist && config.localPlaylist.length > 0) {
+                        state.playlist = config.localPlaylist;
+                    } else {
+                        throw metingErr;
+                    }
+                }
             } else if (config.mode === 'local') {
                 state.playlist = config.localPlaylist || [];
             }

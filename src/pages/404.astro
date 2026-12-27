@@ -6,7 +6,7 @@ import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import { url } from "@/utils/url-utils";
 ---
 
-<MainGridLayout title={i18n(I18nKey.notFound)} description={i18n(I18nKey.notFoundDescription)}>
+<MainGridLayout title={i18n(I18nKey.notFound)} description={i18n(I18nKey.notFoundDescription)} hasCustomH1={true}>
     <div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-96">
         <div class="card-base z-10 px-9 py-12 relative w-full flex flex-col items-center justify-center text-center">
             <!-- 404 大号数字 -->
@@ -20,23 +20,39 @@ import { url } from "@/utils/url-utils";
             </div>
             
             <!-- 标题 -->
-            <div class="text-3xl md:text-4xl font-bold mb-4 text-90">
+            <h1 class="text-3xl md:text-4xl font-bold mb-4 text-90">
                 {i18n(I18nKey.notFoundTitle)}
-            </div>
+            </h1>
             
             <!-- 描述 -->
             <p class="text-lg text-75 mb-8 max-w-md">
                 {i18n(I18nKey.notFoundDescription)}
             </p>
             
-            <!-- 返回首页按钮 -->
-            <a 
-                href={url("/")}
-                class="inline-flex items-center gap-2 px-6 py-3 bg-(--primary) text-white rounded-(--radius-large) hover:bg-(--btn-content) transition-colors duration-200 font-medium"
-            >
-                <Icon is:inline name="material-symbols:home" class="text-xl" />
-                {i18n(I18nKey.backToHome)}
-            </a>
+            <!-- 快捷导航按钮组 -->
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <a 
+                    href={url("/")}
+                    class="inline-flex items-center gap-2 px-6 py-3 bg-(--primary) text-white rounded-(--radius-large) hover:brightness-110 transition-all duration-200 font-medium"
+                >
+                    <Icon is:inline name="material-symbols:home" class="text-xl" />
+                    {i18n(I18nKey.backToHome)}
+                </a>
+                <a
+                    href={url("/archive/")}
+                    class="btn-regular inline-flex items-center gap-2 px-5 py-3 rounded-(--radius-large) transition-all duration-200 font-medium"
+                >
+                    <Icon is:inline name="material-symbols:archive" class="text-xl" />
+                    {i18n(I18nKey.archive)}
+                </a>
+                <a
+                    href={url("/search/")}
+                    class="btn-regular inline-flex items-center gap-2 px-5 py-3 rounded-(--radius-large) transition-all duration-200 font-medium"
+                >
+                    <Icon is:inline name="material-symbols:search" class="text-xl" />
+                    {i18n(I18nKey.search)}
+                </a>
+            </div>
             
             <!-- 装饰性元素 -->
             <div class="absolute top-4 left-4 opacity-10">

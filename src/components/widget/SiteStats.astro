@@ -68,6 +68,21 @@ const lastActivityDate = posts.reduce<Date | null>((latest, post) => {
 
 const lastPostDate = lastActivityDate ? lastActivityDate.toISOString() : null;
 
+// 计算构建期初始运行天数与最后活动天数（SSR 预渲染，避免首屏闪烁 0 天）
+const nowMs = Date.now();
+const startMs = Date.parse(siteStartDate);
+const initialRunningDays = Number.isFinite(startMs)
+	? Math.max(1, Math.ceil(Math.abs(nowMs - startMs) / (1000 * 60 * 60 * 24)))
+	: 1;
+const initialDaysSinceLastUpdate = lastActivityDate
+	? Math.max(
+			0,
+			Math.floor(
+				Math.abs(nowMs - lastActivityDate.getTime()) / (1000 * 60 * 60 * 24),
+			),
+		)
+	: 0;
+
 const todayText = i18n(I18nKey.today);
 
 const stats = [
@@ -95,7 +110,7 @@ const stats = [
 	{
 		icon: "material-symbols:calendar-clock-outline",
 		label: i18n(I18nKey.siteStatsRunningDays),
-		value: 0, // 将由客户端更新
+		value: initialRunningDays,
 		suffix: i18n(I18nKey.siteStatsDays).replace("{days}", ""),
 		dynamic: true,
 		id: "running-days",
@@ -103,8 +118,11 @@ const stats = [
 	{
 		icon: "mingcute:heartbeat-line",
 		label: i18n(I18nKey.siteStatsLastUpdate),
-		value: 0, // 将由客户端更新
-		suffix: i18n(I18nKey.siteStatsDaysAgo).replace("{days}", ""),
+		value: initialDaysSinceLastUpdate === 0 ? todayText : initialDaysSinceLastUpdate,
+		suffix:
+			initialDaysSinceLastUpdate === 0
+				? ""
+				: i18n(I18nKey.siteStatsDaysAgo).replace("{days}", ""),
 		dynamic: true,
 		id: "last-update",
 	},
@@ -181,8 +199,16 @@ const stats = [
   // 页面加载时更新
   updateDynamicStats();
 
-  // 页面切换时重新更新
-  document.addEventListener("swup:contentReplaced", () => {
-    setTimeout(updateDynamicStats, 100);
-  });
+  // 页面切换时重新更新（兼容 Swup v4 与 astro:page-load）
+  if (!window.__fireflySiteStatsBound) {
+    window.__fireflySiteStatsBound = true;
+    document.addEventListener("astro:page-load", updateDynamicStats);
+    const bindSwup = () => {
+      window.swup?.hooks?.on("content:replace", () => {
+        requestAnimationFrame(updateDynamicStats);
+      });
+    };
+    if (window.swup?.hooks) bindSwup();
+    else document.addEventListener("swup:enable", bindSwup, { once: true });
+  }
 </script>

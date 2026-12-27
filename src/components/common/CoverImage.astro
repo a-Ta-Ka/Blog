@@ -350,4 +350,11 @@ const remoteReferrerPolicy =
 
 	initCoverImages();
 	document.addEventListener('astro:page-load', initCoverImages);
+	const bindSwupCoverImages = () => {
+		window.swup?.hooks?.on('content:replace', () => {
+			requestAnimationFrame(initCoverImages);
+		});
+	};
+	if (window.swup?.hooks) bindSwupCoverImages();
+	else document.addEventListener('swup:enable', bindSwupCoverImages, { once: true });
 </script>

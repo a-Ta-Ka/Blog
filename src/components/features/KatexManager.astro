@@ -1,4 +1,8 @@
 ---
-// KaTeX CSS - 直接在文章页加载
-import "katex/dist/katex.min.css";
+// KaTeX CSS - 仅在包含数学公式的文章页按需加载，避免全站主样式表打包 60+ 个 KaTeX 字体文件
 ---
+<link
+	rel="stylesheet"
+	href="https://cdn.jsdelivr.net/npm/katex@0.17.0/dist/katex.min.css"
+	crossorigin="anonymous"
+/>

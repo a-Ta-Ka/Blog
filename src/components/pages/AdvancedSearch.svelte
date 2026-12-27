@@ -91,13 +91,17 @@ onMount(() => {
 	if (import.meta.env.DEV) {
 		initialize();
 	} else {
-		// 生产环境等待 Pagefind 加载
+		// 生产环境按需触发并等待 Pagefind 加载
 		if (window.pagefind) {
 			initialize();
 		} else {
 			document.addEventListener("pagefindready", initialize, {
 				once: true,
 			});
+			document.addEventListener("pagefindloaderror", initialize, {
+				once: true,
+			});
+			void window.__ensurePagefindLoaded?.();
 		}
 	}
 });

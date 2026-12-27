@@ -34,8 +34,10 @@ export const siteConfig: SiteConfig = {
 	favicon: [
 		{
 			src: "/assets/images/Icon.png",
-			theme: "dark",
 			sizes: "32x32",
+		},
+		{
+			src: "/assets/images/favicon.ico",
 		},
 	],
 

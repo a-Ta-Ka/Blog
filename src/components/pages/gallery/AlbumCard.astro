@@ -8,6 +8,7 @@ interface Props {
 	id: string;
 	name: string;
 	cover: string;
+	coverThumb?: string;
 	description?: string;
 	date?: string;
 	location?: string;
@@ -20,6 +21,7 @@ const {
 	id,
 	name,
 	cover,
+	coverThumb,
 	description,
 	date,
 	location,
@@ -30,6 +32,7 @@ const {
 
 // LQIP 渐变占位
 const lqipProps = cover ? getLqipProps(cover, undefined, true) : { style: "" };
+const displayCover = coverThumb || cover;
 ---
 
 <a
@@ -43,7 +46,7 @@ const lqipProps = cover ? getLqipProps(cover, undefined, true) : { style: "" };
       <>
         <div class="lqip-placeholder absolute inset-0 pointer-events-none" style={lqipProps.style} aria-hidden="true"></div>
         <img
-          src={cover}
+          src={displayCover}
           alt={name}
           class="w-full h-full object-cover pointer-events-none opacity-0 transition-all duration-500 ease-out group-hover:scale-105"
           loading="lazy"

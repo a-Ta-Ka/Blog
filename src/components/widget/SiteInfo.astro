@@ -240,6 +240,8 @@ const detailItems: {
         </div>
       </div>
       <button
+        type="button"
+        aria-expanded="false"
         class="site-info-toggle-btn btn-plain rounded-lg w-full h-8 flex items-center justify-center gap-1.5 mt-1 text-(--primary) text-sm cursor-pointer"
       >
         <Icon
@@ -279,6 +281,7 @@ const detailItems: {
 
       btn.addEventListener("click", () => {
         expanded = !expanded;
+        btn.setAttribute("aria-expanded", String(expanded));
         detail.classList.toggle("collapsed", !expanded);
         textEl.textContent = expanded ? collapseText : expandText;
         iconEl?.classList.toggle("rotate-180", expanded);

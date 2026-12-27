@@ -39,9 +39,11 @@ interface Props {
 	lang?: string;
 	setOGTypeArticle?: boolean;
 	postSlug?: string;
+	ogImage?: string;
 }
 
-let { title, description, lang, setOGTypeArticle, postSlug } = Astro.props;
+let { title, description, lang, setOGTypeArticle, postSlug, ogImage } =
+	Astro.props;
 
 // apply a class to the body element to decide the height of the banner, only used for initial page load
 // Swup can update the body for each page visit, but it's after the page transition, causing a delay for banner height change
@@ -70,10 +72,57 @@ if (title) {
 		: siteConfig.title;
 }
 
+const canonicalUrl = Astro.site
+	? new URL(Astro.url.pathname, Astro.site).toString()
+	: Astro.url.href;
+
+const resolveAbsoluteUrl = (assetPath?: string): string | undefined => {
+	if (!assetPath) return undefined;
+	if (/^https?:\/\//i.test(assetPath)) return assetPath;
+	if (Astro.site) {
+		return new URL(
+			assetPath.startsWith("/") ? assetPath : `/${assetPath}`,
+			Astro.site,
+		).toString();
+	}
+	return assetPath;
+};
+
 let ogImageUrl: string | undefined;
 if (siteConfig.post.generateOgImages && postSlug) {
-	ogImageUrl = new URL(`/og/${postSlug}.png`, Astro.site).toString();
+	ogImageUrl = resolveAbsoluteUrl(`/og/${postSlug}.png`);
+} else if (ogImage) {
+	ogImageUrl = resolveAbsoluteUrl(ogImage);
+} else {
+	const defaultBanner =
+		typeof backgroundWallpaper.src === "string"
+			? backgroundWallpaper.src
+			: Array.isArray(backgroundWallpaper.src)
+				? backgroundWallpaper.src[0]
+				: Array.isArray(backgroundWallpaper.src.desktop)
+					? backgroundWallpaper.src.desktop[0]
+					: backgroundWallpaper.src.desktop;
+	ogImageUrl = resolveAbsoluteUrl(defaultBanner || profileConfig.avatar);
 }
+
+const websiteJsonLd = isHomePageCheck
+	? {
+			"@context": "https://schema.org",
+			"@type": "WebSite",
+			name: siteConfig.title,
+			description: siteConfig.description || siteConfig.subtitle,
+			url: Astro.site?.toString() || siteConfig.site_url,
+			author: {
+				"@type": "Person",
+				name: profileConfig.name,
+			},
+			potentialAction: {
+				"@type": "SearchAction",
+				target: `${(Astro.site?.toString() || siteConfig.site_url).replace(/\/$/, "")}/search/?q={search_term_string}`,
+				"query-input": "required name=search_term_string",
+			},
+		}
+	: null;
 
 const favicons: Favicon[] =
 	siteConfig.favicon.length > 0 ? siteConfig.favicon : defaultFavicons;
@@ -119,6 +168,7 @@ const siteLang = lang.replace("_", "-");
     )}
 
     <title>{pageTitle}</title>
+    <link rel="canonical" href={canonicalUrl} />
     <meta
       name="description"
       content={description || siteConfig.description || pageTitle}
@@ -129,9 +179,12 @@ const siteLang = lang.replace("_", "-");
       )
     }
     <meta name="author" content={profileConfig.name} />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f1f3" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#231f22" />
 
     <meta property="og:site_name" content={siteConfig.title} />
-    <meta property="og:url" content={Astro.url} />
+    <meta property="og:locale" content={siteLang.replace("-", "_")} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={pageTitle} />
     <meta
       property="og:description"
@@ -147,12 +200,16 @@ const siteLang = lang.replace("_", "-");
     }
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content={Astro.url} />
+    <meta property="twitter:url" content={canonicalUrl} />
     <meta name="twitter:title" content={pageTitle} />
     <meta
       name="twitter:description"
       content={description || siteConfig.description || pageTitle}
     />
+    {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
+    {websiteJsonLd && (
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(websiteJsonLd)} />
+    )}
 
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
@@ -565,7 +622,9 @@ const siteLang = lang.replace("_", "-");
     ]}
   >
 
+    <a href="#swup-container" class="skip-to-content">跳转到正文</a>
     <div id="progress-bar"></div>
+    <div id="reading-progress-bar" aria-hidden="true"></div>
 
     <!-- 页面顶部渐变高光效果 - 只在full和semifull模式下显示 -->
     {shouldShowTopHighlight && <div class="top-gradient-highlight" />}
@@ -999,6 +1058,12 @@ function disableAnimation() {
       // 只处理katex元素的容器，使用浏览器原生滚动条
       scheduleContentOverflowEnhancements();
 
+      // Swup v4 切页后重新初始化 LQIP 图片淡入与文章阅读进度条
+      requestAnimationFrame(() => {
+        initImageLoadFadeIn();
+        updateReadingProgress();
+      });
+
       // 重新初始化图标加载器
       import("@/utils/icon-loader").then(({ initIconLoader }) => {
         initIconLoader();
@@ -1374,6 +1439,24 @@ function disableAnimation() {
     right: { topClass: "top-0", hasVisibleTop: false },
   };
 
+  // 文章阅读进度条更新（仅文章页展示）
+  function updateReadingProgress() {
+    const bar = document.getElementById("reading-progress-bar");
+    if (!bar) return;
+    const postContainer = document.getElementById("post-container");
+    if (!postContainer || !isCurrentPagePost()) {
+      bar.style.opacity = "0";
+      bar.style.transform = "scaleX(0)";
+      return;
+    }
+    const rect = postContainer.getBoundingClientRect();
+    const totalScrollable = Math.max(1, postContainer.offsetHeight - window.innerHeight * 0.6);
+    const scrolled = Math.max(0, -rect.top + window.innerHeight * 0.15);
+    const progress = Math.min(1, Math.max(0, scrolled / totalScrollable));
+    bar.style.opacity = progress > 0.01 ? "1" : "0";
+    bar.style.transform = `scaleX(${progress.toFixed(4)})`;
+  }
+
   // 优化的滚动处理函数
   function scrollFunction() {
     if (document.documentElement.classList.contains("is-page-transitioning")) {
@@ -1384,7 +1467,8 @@ function disableAnimation() {
     const bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100);
     const navbarElement = document.getElementById("navbar");
 
-    // 根据滚动位置动态更新侧边栏 sticky 间距
+    // 更新阅读进度条与侧边栏 sticky 间距
+    updateReadingProgress();
     updateSidebarStickySpacing();
 
     // 使用批量DOM操作优化性能
@@ -1650,8 +1734,9 @@ function disableAnimation() {
   }
 
   initImageLoadFadeIn();
-  document.addEventListener('astro:page-load', initImageLoadFadeIn);
-  document.addEventListener('swup:contentReplaced', () => {
-    requestAnimationFrame(initImageLoadFadeIn);
+  updateReadingProgress();
+  document.addEventListener("astro:page-load", () => {
+    initImageLoadFadeIn();
+    updateReadingProgress();
   });
 </script>

@@ -6,8 +6,8 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	playerEnable: false,
 
 	src: {
-		desktop: "/assets/images/d1.jpg",
-		mobile: "/assets/images/M4.jpg",
+		desktop: "/assets/images/d1.webp",
+		mobile: "/assets/images/M4.webp",
 		playerUrl: [],
 	},
 

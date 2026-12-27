@@ -19,6 +19,9 @@ declare global {
 				}>;
 			}>;
 		};
+		__ensurePagefindLoaded?: () => Promise<unknown>;
+		__fireflySiteStatsBound?: boolean;
+		__fireflyRandomPostsBound?: boolean;
 		__fireflyMusic?: {
 			init: () => Promise<void>;
 			getState: () => {

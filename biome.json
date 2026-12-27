@@ -11,6 +11,8 @@
       "**",
       "!**/src/**/*.css",
       "!**/src/public/**/*",
+      "!**/src/content/**/.obsidian/**/*",
+      "!**/src/content/**/.agents/**/*",
       "!**/dist/**/*",
       "!**/node_modules/**/*",
       "!**/src/constants/icons.ts",

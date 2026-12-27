@@ -3,13 +3,17 @@ import { getLqipProps } from "@/utils/lqip-utils";
 
 interface Props {
 	src: string;
+	thumb?: string;
+	width?: number;
+	height?: number;
 	albumId: string;
 	alt?: string;
 }
 
-const { src, albumId, alt = "" } = Astro.props;
+const { src, thumb, width, height, albumId, alt = "" } = Astro.props;
+const displaySrc = thumb || src;
 
-// LQIP 渐变占位
+// LQIP 渐变占位（使用原图 key 匹配 lqips.json）
 const lqipProps = getLqipProps(src, undefined, true);
 ---
 
@@ -22,8 +26,10 @@ const lqipProps = getLqipProps(src, undefined, true);
   >
     <div class="lqip-placeholder absolute inset-0 pointer-events-none" style={lqipProps.style} aria-hidden="true"></div>
     <img
-      src={src}
+      src={displaySrc}
       alt={alt}
+      width={width}
+      height={height}
       loading="lazy"
       decoding="async"
       class="w-full h-auto object-cover opacity-0 transition-all duration-500 ease-out group-hover:scale-105"

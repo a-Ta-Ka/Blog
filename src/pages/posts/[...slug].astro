@@ -1,4 +1,5 @@
 ---
+import { getImage } from "astro:assets";
 import { render } from "astro:content";
 import * as path from "node:path";
 import Comment from "@components/comment/index.astro";
@@ -44,9 +45,14 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 
-const { remarkPluginFrontmatter } = await render(entry);
+// 仅当文章实际包含 LaTeX 数学语法时才按需加载 KaTeX 样式表
+const rawBody = entry.body || "";
+const hasMath =
+	/\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\\begin\{/.test(
+		rawBody,
+	);
 
 const bannerPostMeta = {
 	title: entry.data.title,
@@ -70,16 +76,25 @@ if (processedImage) {
 	);
 	if (isLocal) {
 		const basePath = getFileDirFromPath(entry.filePath || "");
-		const files = import.meta.glob<ImageMetadata>("../../**", {
-			import: "default",
-		});
+		const files = import.meta.glob<ImageMetadata>(
+			"../../**/*.{png,jpg,jpeg,webp,avif}",
+			{
+				import: "default",
+			},
+		);
 		let normalizedPath = path
 			.normalize(path.join("../../", basePath, processedImage))
 			.replace(/\\/g, "/");
 		const file = files[normalizedPath];
 		if (file) {
 			const img = await file();
-			posterCoverUrl = img.src;
+			const optimizedPoster = await getImage({
+				src: img,
+				width: 1200,
+				format: "webp",
+				quality: 82,
+			});
+			posterCoverUrl = optimizedPoster.src;
 		}
 	}
 }
@@ -94,38 +109,75 @@ if (posterAvatarUrl) {
 		posterAvatarUrl.startsWith("data:")
 	);
 	if (isLocalAvatar) {
-		const files = import.meta.glob<ImageMetadata>("../../**", {
-			import: "default",
-		});
+		const files = import.meta.glob<ImageMetadata>(
+			"../../**/*.{png,jpg,jpeg,webp,avif}",
+			{
+				import: "default",
+			},
+		);
 		const normalizedPath = path
 			.normalize(path.join("../../", posterAvatarUrl))
 			.replace(/\\/g, "/");
 		const file = files[normalizedPath];
 		if (file) {
 			const img = await file();
-			posterAvatarUrl = img.src;
+			const optimizedAvatar = await getImage({
+				src: img,
+				width: 256,
+				format: "webp",
+				quality: 85,
+			});
+			posterAvatarUrl = optimizedAvatar.src;
 		}
 	}
 }
 
 dayjs.extend(utc);
 
+const absolutePosterCoverUrl = posterCoverUrl
+	? /^https?:\/\//i.test(posterCoverUrl)
+		? posterCoverUrl
+		: Astro.site
+			? new URL(posterCoverUrl, Astro.site).toString()
+			: posterCoverUrl
+	: undefined;
+
+const canonicalPostUrl = Astro.site
+	? new URL(Astro.url.pathname, Astro.site).toString()
+	: Astro.url.href;
+
 const jsonLd = {
 	"@context": "https://schema.org",
 	"@type": "BlogPosting",
 	headline: entry.data.title,
-	description: entry.data.description || entry.data.title,
+	description:
+		entry.data.description ||
+		remarkPluginFrontmatter.excerpt ||
+		entry.data.title,
 	keywords: entry.data.tags,
+	...(absolutePosterCoverUrl ? { image: [absolutePosterCoverUrl] } : {}),
 	author: {
 		"@type": "Person",
-		name: profileConfig.name,
-		url: Astro.site,
+		name: entry.data.author || profileConfig.name,
+		url: Astro.site?.toString(),
 	},
-	datePublished: formatDateToYYYYMMDD(entry.data.published),
+	publisher: {
+		"@type": "Person",
+		name: profileConfig.name,
+		url: Astro.site?.toString(),
+	},
+	mainEntityOfPage: {
+		"@type": "WebPage",
+		"@id": canonicalPostUrl,
+	},
+	datePublished: entry.data.published.toISOString(),
+	dateModified: (entry.data.updated || entry.data.published).toISOString(),
+	...(typeof remarkPluginFrontmatter.words === "number"
+		? { wordCount: remarkPluginFrontmatter.words }
+		: {}),
 	inLanguage: entry.data.lang
 		? entry.data.lang.replace("_", "-")
 		: siteConfig.lang.replace("_", "-"),
-	// TODO include cover image here
 };
 
 const relatedPosts = await getRelatedPosts(entry, 5);
@@ -134,16 +186,18 @@ const relatedPosts = await getRelatedPosts(entry, 5);
 <MainGridLayout
   banner={processedImage}
   title={entry.data.title}
-  description={entry.data.description}
+  description={entry.data.description || remarkPluginFrontmatter.excerpt}
   lang={entry.data.lang}
   setOGTypeArticle={true}
   postSlug={entry.id}
+  ogImage={absolutePosterCoverUrl}
+  hasCustomH1={true}
   postCategory={entry.data.category || undefined}
   headings={headings}
   bannerPostMeta={bannerPostMeta}
 >
-  <!-- KaTeX 按需加载 - 仅在文章页面 -->
-  <KatexManager slot="head" />
+  <!-- KaTeX 按需加载 - 仅在包含数学公式的文章页 -->
+  {hasMath && <KatexManager slot="head" />}
   
   <script
     is:inline
@@ -210,7 +264,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
 
       <!-- title -->
       <div class="relative onload-animation">
-        <div
+        <h1
           data-pagefind-body
           data-pagefind-weight="10"
           data-pagefind-meta="title"
@@ -221,7 +275,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                     before:absolute before:top-3 before:-left-4.5"
         >
           {entry.data.title}
-        </div>
+        </h1>
       </div>
 
       <!-- metadata -->
@@ -301,7 +355,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                       {
                         siteConfig.post.sharePoster && (
                           <SharePoster
-                            client:load
+                            client:idle
                             title={entry.data.title}
                             author={profileConfig.name}
                             description={entry.data.description || entry.data.title}
@@ -389,7 +443,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                       {
                         siteConfig.post.sharePoster && (
                           <SharePoster
-                            client:load
+                            client:idle
                             title={entry.data.title}
                             author={profileConfig.name}
                             description={entry.data.description || entry.data.title}
@@ -477,33 +531,42 @@ const relatedPosts = await getRelatedPosts(entry, 5);
   }
 
   <script>
-    import dayjs from "dayjs";
+    function updateOutdatedCard() {
+      const card = document.getElementById("outdated-card");
+      if (!card || !card.dataset.date) return;
 
-    const card = document.getElementById('outdated-card');
-    
-    if (card) {
-      // 讀取伺服器給的日期，並用 dayjs 直接算出差異天數
-      const lastModified = dayjs(card.dataset.date);
-      const daysDiff = dayjs().diff(lastModified, "day");
+      const lastModifiedMs = Date.parse(card.dataset.date);
+      if (Number.isNaN(lastModifiedMs)) return;
+
+      const daysDiff = Math.floor((Date.now() - lastModifiedMs) / (1000 * 60 * 60 * 24));
       const threshold = Number(card.dataset.threshold);
 
-      // 如果超過閾值，就顯示卡片與提示文字
       if (daysDiff >= threshold) {
-        card.classList.remove('hidden');
+        card.classList.remove("hidden");
 
         if (daysDiff >= 1) {
-          const textEl = document.getElementById('days-ago-text');
+          const textEl = document.getElementById("days-ago-text");
           if (textEl && textEl.dataset.template) {
             textEl.textContent = `，${textEl.dataset.template.replace("{days}", daysDiff.toString())}`;
           }
-          
-          const warningEl = document.getElementById('outdated-warning');
+
+          const warningEl = document.getElementById("outdated-warning");
           if (warningEl) {
-            warningEl.classList.remove('hidden');
+            warningEl.classList.remove("hidden");
           }
         }
       }
     }
+
+    updateOutdatedCard();
+    document.addEventListener("astro:page-load", updateOutdatedCard);
+    const bindSwupOutdated = () => {
+      window.swup?.hooks?.on("content:replace", () => {
+        requestAnimationFrame(updateOutdatedCard);
+      });
+    };
+    if (window.swup?.hooks) bindSwupOutdated();
+    else document.addEventListener("swup:enable", bindSwupOutdated, { once: true });
   </script>
 
   <div

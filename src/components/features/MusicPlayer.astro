@@ -42,7 +42,7 @@ const widgetId =
     <div class="relative shrink-0 w-14 h-14 group">
             <div class="w-full h-full rounded-full overflow-hidden shadow-lg border-2 border-white dark:border-neutral-700 relative z-10 bg-(--primary)/10 flex items-center justify-center">
             <Icon is:inline name="material-symbols:music-note-rounded" class="text-2xl text-(--primary) opacity-40 absolute" aria-hidden="true" />
-            <img class="music-cover w-full h-full object-cover animate-spin-slow relative z-10 opacity-0 transition-opacity duration-300" src="" alt={i18n(I18nKey.musicCover)} style="animation-play-state: paused;" />
+            <img class="music-cover w-full h-full object-cover animate-spin-slow relative z-10 opacity-0 transition-opacity duration-300" alt={i18n(I18nKey.musicCover)} style="animation-play-state: paused;" />
             </div>
     </div>
 
@@ -164,7 +164,7 @@ const widgetId =
 <template id={`playlist-item-template-${widgetId}`}>
 <div class="playlist-item flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors group">
     <div class="w-8 h-8 rounded-md overflow-hidden shrink-0 relative bg-neutral-200 dark:bg-neutral-700">
-        <img src="" class="item-cover w-full h-full object-cover" loading="lazy" alt="" />
+        <img class="item-cover w-full h-full object-cover" loading="lazy" alt="" />
         <!-- Active Indicator overlay with animated equalizer / play icon -->
         <div class="item-active-overlay absolute inset-0 bg-(--primary)/20 hidden items-center justify-center">
             <div class="eq-bars flex items-end gap-[2px] h-3.5">
@@ -835,15 +835,32 @@ const widgetId =
         observer.observe(widget.parentNode, { childList: true });
     }
 
-    // ── Init: either sync existing state or trigger init ─────
+    // ── Init: either sync existing state or defer until panel opens ──
     var currentState = mgr.getState();
+    var navPanel = widget.closest('#music-nav-panel');
+    function triggerInit() {
+        var st = mgr.getState();
+        if (st.initialized) {
+            syncAll();
+        } else {
+            setLoading(true);
+            mgr.init();
+        }
+    }
     if (currentState.initialized) {
         // Manager already initialized (late mount) – sync all UI
         syncAll();
+    } else if (navPanel && navPanel.classList.contains('float-panel-closed')) {
+        // Defer external Meting API request until user opens the navbar music panel
+        var switchBtn = document.getElementById('music-player-switch');
+        if (switchBtn) {
+            switchBtn.addEventListener('click', triggerInit, { once: true });
+        } else {
+            triggerInit();
+        }
     } else {
-        // First widget to mount – show loading and trigger init
-        setLoading(true);
-        mgr.init();
+        // Visible widget (e.g. sidebar) – trigger init immediately
+        triggerInit();
     }
 })();
 </script>

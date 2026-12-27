@@ -102,28 +102,30 @@ export async function GET({
 	// Try to fetch fonts from Google Fonts (woff2) at runtime.
 	const { regular: fontRegular, bold: fontBold } = await fetchNotoSansSCFonts();
 
-	// Avatar + icon: still read from disk (small assets)
+	const sharp = (await import("sharp")).default;
+
+	// Avatar + icon: convert local WebP/AVIF to PNG so Satori always decodes reliably
 	let avatarBase64: string;
 
 	// 检查头像是否为 URL
 	if (profileConfig.avatar?.startsWith("http")) {
-		// 如果是 URL，直接使用
 		avatarBase64 = profileConfig.avatar;
 	} else {
-		// 如果是本地路径，从 public 目录读取
 		const avatarPath = profileConfig.avatar?.startsWith("/")
 			? `./public${profileConfig.avatar}`
 			: `./src/${profileConfig.avatar}`;
-		const avatarBuffer = fs.readFileSync(avatarPath);
-		avatarBase64 = `data:image/png;base64,${avatarBuffer.toString("base64")}`;
+		const avatarRaw = fs.readFileSync(avatarPath);
+		const avatarPng = await sharp(avatarRaw).resize(120, 120).png().toBuffer();
+		avatarBase64 = `data:image/png;base64,${avatarPng.toString("base64")}`;
 	}
 
 	let iconPath = "./public/favicon/favicon-dark-192.png";
 	if (siteConfig.favicon.length > 0) {
 		iconPath = `./public${siteConfig.favicon[0].src}`;
 	}
-	const iconBuffer = fs.readFileSync(iconPath);
-	const iconBase64 = `data:image/png;base64,${iconBuffer.toString("base64")}`;
+	const iconRaw = fs.readFileSync(iconPath);
+	const iconPng = await sharp(iconRaw).resize(96, 96).png().toBuffer();
+	const iconBase64 = `data:image/png;base64,${iconPng.toString("base64")}`;
 
 	const hue = siteConfig.themeColor.hue;
 	const primaryColor = `hsl(${hue}, 90%, 65%)`;
@@ -342,7 +344,6 @@ export async function GET({
 		fonts,
 	});
 
-	const sharp = (await import("sharp")).default;
 	const png = await sharp(Buffer.from(svg)).png().toBuffer();
 
 	return new Response(new Uint8Array(png), {

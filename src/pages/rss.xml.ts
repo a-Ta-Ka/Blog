@@ -5,7 +5,6 @@ import rss, { type RSSFeedItem } from "@astrojs/rss";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import { getSortedPosts } from "@utils/content-utils";
-import { formatDateI18nWithTime } from "@utils/date-utils";
 import { url } from "@utils/url-utils";
 import type { APIContext } from "astro";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
@@ -26,13 +25,25 @@ export async function GET(context: APIContext) {
 	const renderers = await loadRenderers([getMDXRenderer()]);
 	const container = await AstroContainer.create({ renderers });
 	const feedItems: RSSFeedItem[] = [];
+	const siteUrl = context.site ?? siteConfig.site_url;
+	const siteOrigin = String(siteUrl).replace(/\/$/, "");
+	const toAbsoluteHtmlUrls = (html: string): string =>
+		html
+			.replace(/\s+srcset="[^"]*"/gi, "")
+			.replace(/(src|href)="\/(?!\/)([^"]*)"/gi, `$1="${siteOrigin}/$2"`);
+
 	for (const post of blog) {
+		const categories = [
+			...(post.data.category ? [post.data.category.trim()] : []),
+			...(post.data.tags || []),
+		].filter(Boolean);
 		if (post.data.password) {
 			feedItems.push({
 				title: post.data.title,
 				pubDate: post.data.published,
 				description: post.data.description || "",
 				link: url(`/posts/${post.id}/`),
+				categories,
 				content: i18n(I18nKey.passwordProtectedRss),
 			});
 			continue;
@@ -40,24 +51,27 @@ export async function GET(context: APIContext) {
 		const { Content } = await render(post);
 		const rawContent = await container.renderToString(Content);
 		const cleanedContent = stripInvalidXmlChars(rawContent);
+		const sanitized = sanitizeHtml(cleanedContent, {
+			allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img"]),
+		});
 		feedItems.push({
 			title: post.data.title,
 			pubDate: post.data.published,
 			description: post.data.description || "",
 			link: url(`/posts/${post.id}/`),
-			content: sanitizeHtml(cleanedContent, {
-				allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img"]),
-			}),
+			categories,
+			content: toAbsoluteHtmlUrls(sanitized),
 		});
 	}
 	return rss({
 		title: siteConfig.title,
-		description: siteConfig.subtitle || "No description",
-		site: context.site ?? "https://firefly.cuteleaf.cn",
-		customData: `<templateTheme>Firefly</templateTheme>
+		description: siteConfig.description || siteConfig.subtitle || "No description",
+		site: siteUrl,
+		customData: `<language>${siteConfig.lang.replace("_", "-")}</language>
+		<lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+		<templateTheme>Firefly</templateTheme>
 		<templateThemeVersion>${pkg.version}</templateThemeVersion>
-		<templateThemeUrl>https://github.com/CuteLeaf/Firefly</templateThemeUrl>
-		<lastBuildDate>${formatDateI18nWithTime(new Date())}</lastBuildDate>`,
+		<templateThemeUrl>https://github.com/CuteLeaf/Firefly</templateThemeUrl>`,
 		items: feedItems,
 	});
 }

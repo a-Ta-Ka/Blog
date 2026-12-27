@@ -1,28 +1,18 @@
 import { siteConfig } from "../config";
 import type I18nKey from "./i18nKey";
-import { en } from "./languages/en";
-import { ja } from "./languages/ja";
-import { ru } from "./languages/ru";
 import { zh_CN } from "./languages/zh_CN";
-import { zh_TW } from "./languages/zh_TW";
 
 export type Translation = {
 	[K in I18nKey]: string;
 };
 
-const defaultTranslation = en;
+// 站点主语言为 zh_CN；仅打包实际使用的语言以减少约 65KB 客户端 JS 体积
+// 如需切换至其他语言，请在此按需引入 ./languages/{lang} 并加入 map
+const defaultTranslation: Translation = zh_CN;
 
-const map: { [key: string]: Translation } = {
-	en: en,
-	en_us: en,
-	en_gb: en,
-	en_au: en,
+const map: Record<string, Translation> = {
 	zh_cn: zh_CN,
-	zh_tw: zh_TW,
-	ja: ja,
-	ja_jp: ja,
-	ru: ru,
-	ru_ru: ru,
+	"zh-cn": zh_CN,
 };
 
 export function getTranslation(lang: string): Translation {
@@ -30,17 +20,7 @@ export function getTranslation(lang: string): Translation {
 }
 
 export function i18n(key: I18nKey): string {
-	const lang = siteConfig.lang || "en";
+	const lang = siteConfig.lang || "zh_CN";
 	const currentLang = getTranslation(lang);
-	const value = currentLang[key];
-
-	// 如果当前语言没有翻译（或为空），则使用中文作为备选
-	if (!value && lang.toLowerCase() !== "zh_cn") {
-		const chineseValue = zh_CN[key];
-		if (chineseValue) {
-			return chineseValue;
-		}
-	}
-
-	return value || defaultTranslation[key];
+	return currentLang[key] || defaultTranslation[key];
 }

@@ -1,5 +1,4 @@
 <script lang="ts">
-import QRCode from "qrcode";
 import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
 import I18nKey from "../../i18n/i18nKey";
@@ -112,7 +111,8 @@ async function generatePoster() {
 		const width = 425 * scale;
 		const padding = 24 * scale;
 
-		// 1. Prepare resources
+		// 1. Prepare resources (dynamically import qrcode only when user clicks share)
+		const { default: QRCode } = await import("qrcode");
 		const qrCodeUrl = await QRCode.toDataURL(url, {
 			margin: 1,
 			width: 100 * scale,
@@ -457,13 +457,34 @@ function closeModal() {
 	showModal = false;
 }
 
+function handleKeydown(event: KeyboardEvent) {
+	if (showModal && event.key === "Escape") {
+		closeModal();
+	}
+}
+
 let copied = false;
-function copyLink() {
-	navigator.clipboard.writeText(url);
-	copied = true;
-	setTimeout(() => {
-		copied = false;
-	}, 2000);
+async function copyLink() {
+	try {
+		if (navigator.clipboard?.writeText) {
+			await navigator.clipboard.writeText(url);
+		} else {
+			const textarea = document.createElement("textarea");
+			textarea.value = url;
+			textarea.style.position = "fixed";
+			textarea.style.opacity = "0";
+			document.body.appendChild(textarea);
+			textarea.select();
+			document.execCommand("copy");
+			document.body.removeChild(textarea);
+		}
+		copied = true;
+		setTimeout(() => {
+			copied = false;
+		}, 2000);
+	} catch (err) {
+		console.warn("Failed to copy link:", err);
+	}
 }
 
 function portal(node: HTMLElement) {
@@ -477,6 +498,8 @@ function portal(node: HTMLElement) {
 	};
 }
 </script>
+
+<svelte:window on:keydown={handleKeydown} />
 
 <!-- Trigger Button -->
 <button 
@@ -494,8 +517,23 @@ function portal(node: HTMLElement) {
 {#if showModal}
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div use:portal class="fixed inset-0 z-9999 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 transition-opacity" on:click={closeModal}>
-    <div class="bg-white dark:bg-gray-800 rounded-2xl max-w-[440px] w-full max-h-[90vh] overflow-y-auto flex flex-col shadow-2xl transform transition-all" on:click={(e) => e.stopPropagation()}>
+  <div
+    use:portal
+    role="dialog"
+    aria-modal="true"
+    aria-label={i18n(I18nKey.shareArticle)}
+    class="fixed inset-0 z-9999 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 transition-opacity"
+    on:click={closeModal}
+  >
+    <div class="relative bg-white dark:bg-gray-800 rounded-2xl max-w-[440px] w-full max-h-[90vh] overflow-y-auto flex flex-col shadow-2xl transform transition-all" on:click={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        on:click={closeModal}
+        aria-label="Close"
+        class="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/25 hover:bg-black/45 text-white flex items-center justify-center transition-colors cursor-pointer"
+      >
+        <Icon icon="material-symbols:close-rounded" size="sm" />
+      </button>
       
       <div class="p-6 flex justify-center bg-gray-50 dark:bg-gray-900 min-h-[200px] items-center">
         {#if posterImage}

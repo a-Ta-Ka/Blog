@@ -2,8 +2,10 @@
 import { sakuraConfig } from "@/config";
 
 const config = sakuraConfig;
+const shouldRenderSakura = config.enable || config.switchable;
 ---
 
+{shouldRenderSakura && (
 <script is:inline define:vars={{ sakuraConfig: config }}>
 		let windowWidth = window.innerWidth;
 		let windowHeight = window.innerHeight;
@@ -376,3 +378,4 @@ const config = sakuraConfig;
 			}
 		});
 	</script>
+)}

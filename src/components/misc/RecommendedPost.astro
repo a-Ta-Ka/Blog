@@ -216,5 +216,15 @@ function renderRandomPosts() {
 }
 
 renderRandomPosts();
-document.addEventListener('swup:contentReplaced', renderRandomPosts);
+if (!window.__fireflyRandomPostsBound) {
+  window.__fireflyRandomPostsBound = true;
+  document.addEventListener('astro:page-load', renderRandomPosts);
+  var bindSwupRandom = function() {
+    window.swup?.hooks?.on('content:replace', function() {
+      requestAnimationFrame(renderRandomPosts);
+    });
+  };
+  if (window.swup?.hooks) bindSwupRandom();
+  else document.addEventListener('swup:enable', bindSwupRandom, { once: true });
+}
 </script>
